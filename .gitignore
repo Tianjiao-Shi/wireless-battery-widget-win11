@@ -1,0 +1,16 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.pdb
+*.cache
+__pycache__/
+.venv/
+*.pyc
+
+# Local widget preferences and machine-specific files
+settings.json
+*.local.json
