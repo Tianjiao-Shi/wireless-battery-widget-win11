@@ -6,6 +6,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <AssemblyName>WirelessBatteryWidget</AssemblyName>
+    <Version>1.0.0</Version>
+    <Description>Lightweight Windows 11 taskbar battery indicator for 2.4G and Bluetooth wireless keyboards and mice.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="devices.json" LogicalName="WirelessBatteryWidget.devices.json" />
+  </ItemGroup>
 
 </Project>

@@ -1,0 +1,95 @@
+# WirelessBatteryWidget
+
+[English](README.md) | **简体中文**
+
+[![Platform](https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D6?logo=windows11)](https://github.com/Tianjiao-Shi/wireless-battery-widget-win11/releases)
+[![Runtime](https://img.shields.io/badge/.NET-8.0%20Desktop-512BD4)](https://dotnet.microsoft.com/download/dotnet/8.0)
+[![Size](https://img.shields.io/badge/单文件体积-~255%20KB-10B981)](https://github.com/Tianjiao-Shi/wireless-battery-widget-win11/releases)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+极简超轻量（单文件仅 **~255 KB**）的 Windows 11 任务栏无线键鼠电量指示器，同时支持 **蓝牙（BLE / 经典蓝牙）** 与 **2.4G 无线接收器** 键盘、鼠标。
+
+纯 C# (.NET 8 WPF) + 原生 Win32 API（`hid.dll`、`setupapi.dll`、`BluetoothAPIs.dll`、`cfgmgr32.dll`）直读，无 Electron、无 Python 运行时、无后台服务，纯本地离线运行。
+
+---
+
+## 核心特性
+
+- **无缝融入 Win11 任务栏**：双行微电池条设计（键盘 + 鼠标），悬停轻高亮、低电量（≤ 20% 且未充电）自动展开脉冲「充电」提醒；目标屏幕被全屏应用覆盖时自动隐藏。
+- **多屏停靠 & 深浅色自适应**：
+  - 自动跟随 Windows 系统任务栏深/浅色主题实时切换配色；
+  - 右键菜单支持二级菜单 **停靠位置 ▸ 主屏任务栏 / 副屏任务栏 / 主屏右下角**；
+  - 支持一键勾选 **开机启动**。
+- **蓝牙键鼠开箱即用**：
+  - **BLE GATT (`0x180F` / `0x2A19`)**：纯 Win32 `BluetoothAPIs.dll` 自动识别现代蓝牙键盘/鼠标并读取实时电量；
+  - **Windows 蓝牙 PnP 兜底 (`DEVPKEY_Bluetooth_Battery`)**：补充兼容经典蓝牙及系统已识别电量的蓝牙外设，并自动过滤耳机、音箱、手表、手柄。
+- **2.4G 无线键鼠支持**：
+  - **Logitech 罗技 HID++ 2.0 原生内置**：覆盖 Unifying / Logi Bolt / Lightspeed 接收器与无线键鼠（自动协商 `0x1004` / `0x1000` / `0x1001`）；
+  - **声明式 `devices.json` 规则引擎**：几十行 JSON 即可扩展新 2.4G 设备；内置规则已打包进单文件，同时支持在 `.exe` 同目录或 `%LocalAppData%\WirelessBatteryWidget\devices.json` 外置覆盖扩展。
+- **低功耗刷新**：每 10 分钟静默自动刷新一次，左键点击即刻手动刷新并播放进度条动画；读取失败显示 `—`，绝不伪造电量。
+
+---
+
+## 快速使用
+
+1. 前往 [Releases](https://github.com/Tianjiao-Shi/wireless-battery-widget-win11/releases/latest) 下载最新单文件 `WirelessBatteryWidget.exe`（仅 ~255 KB）。
+2. 确保系统已安装 [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/zh-cn/download/dotnet/8.0)（多数 Win11 环境已自带或安装极快）。
+3. 双击 `WirelessBatteryWidget.exe` 即可绿色运行，无需安装。
+4. **左键点击**立即刷新电量；**右键点击**切换停靠位置、勾选开机启动或退出。
+
+---
+
+## 隐私与安全承诺
+
+1. **只读电池通道，绝不触碰键鼠输入**：
+   - 2.4G HID 枚举层在代码中硬编码拦截所有 `UsagePage < 0xFF00` 的接口，**绝不**打开标准键盘（`0x01 / 0x06`）或鼠标（`0x01 / 0x02`）输入流。
+2. **零全局钩子**：
+   - 不注册任何 `WH_KEYBOARD_LL` / `WH_MOUSE_LL` / Raw Input 钩子。
+3. **100% 纯本地离线**：
+   - 无任何网络请求、无遥测上报、无云端同步；绝不读取浏览器 Cookie、密码、令牌或剪贴板。
+
+---
+
+## 支持的设备范围
+
+| 连接方式 | 覆盖范围 | 说明 |
+|---|---|---|
+| **蓝牙 LE (BLE GATT)** | 市面绝大部分现代蓝牙键鼠 | 自动读取标准 `0x180F` / `0x2A19` |
+| **经典蓝牙 / Windows PnP** | 老式蓝牙及系统已追踪设备兜底 | 只读 `DEVPKEY_Bluetooth_Battery` |
+| **Logitech 罗技 2.4G (HID++ 2.0)** | Unifying / Logi Bolt / Lightspeed | 内置 `LogitechHidppProvider` |
+| **Ticktype / NuPhy 2.4G (`0x19F5`)** | `EVO75s`（实机验证）及 NuPhyIO 2.4G 家族 | 内置 `devices.json` |
+| **YJX / K-snake 2.4G (`0xA8A5`)** | `K-snake X9`（实机验证）及 YJX 鼠标家族 | 内置 `devices.json` |
+
+### 贡献新的 2.4G 设备
+
+内置命令行诊断工具（不启动图形界面，纯输出 JSON）：
+
+```powershell
+# 枚举本机厂商私有 HID 通道（仅 UsagePage >= 0xFF00）
+.\WirelessBatteryWidget.exe --scan-hid
+
+# 一次性硬件电量探测（输出全部提供器读数与诊断信息）
+.\WirelessBatteryWidget.exe --probe
+```
+
+在 `.exe` 同目录或 `%LocalAppData%\WirelessBatteryWidget\devices.json` 编写规则测试通过后，欢迎提 PR 到 `WirelessBatteryWidget/devices.json`！
+
+---
+
+## 从源码构建
+
+需要 Windows 10/11 与 [.NET 8 SDK](https://dotnet.microsoft.com/zh-cn/download/dotnet/8.0)：
+
+```powershell
+# Debug 构建
+dotnet build .\WirelessBatteryWidget\WirelessBatteryWidget.csproj -c Debug
+
+# 发布单文件 Release 可执行文件（约 255 KB）
+dotnet publish .\WirelessBatteryWidget\WirelessBatteryWidget.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o .\WirelessBatteryWidget\bin\publish
+```
+
+---
+
+## 开源协议
+
+[MIT](LICENSE)

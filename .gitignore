@@ -14,3 +14,7 @@ __pycache__/
 # Local widget preferences and machine-specific files
 settings.json
 *.local.json
+
+# Local single-file release binary (distributed via GitHub Releases) & local UI prototype
+/WirelessBatteryWidget.exe
+/taskbar_preview.html
