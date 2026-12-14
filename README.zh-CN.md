@@ -11,6 +11,10 @@
 
 纯 C# (.NET 8 WPF) + 原生 Win32 API（`hid.dll`、`setupapi.dll`、`BluetoothAPIs.dll`、`cfgmgr32.dll`）直读，无 Electron、无 Python 运行时、无后台服务，纯本地离线运行。
 
+<p align="center">
+  <img src="assets/preview.png" alt="WirelessBatteryWidget Win11 任务栏实拍预览" width="560" />
+</p>
+
 ---
 
 ## 核心特性

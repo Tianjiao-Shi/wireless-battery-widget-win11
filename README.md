@@ -11,6 +11,10 @@ A minimalist, ultra-lightweight (**~255 KB** single-file `.exe`) Windows 11 task
 
 Built in pure C# (.NET 8 WPF) with native Win32 APIs (`hid.dll`, `setupapi.dll`, `BluetoothAPIs.dll`, `cfgmgr32.dll`). No Electron, no Python runtime, no background services, and 100% offline.
 
+<p align="center">
+  <img src="assets/preview.png" alt="WirelessBatteryWidget seamless Windows 11 taskbar preview" width="560" />
+</p>
+
 ---
 
 ## Features
