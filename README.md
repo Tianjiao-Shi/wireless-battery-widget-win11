@@ -58,38 +58,74 @@ Built in pure C# (.NET 8 WPF) with native Win32 APIs (`hid.dll`, `setupapi.dll`,
 
 | Transport | Coverage | Notes |
 |---|---|---|
-| **Bluetooth LE (BLE GATT)** | ~95% of modern BLE keyboards & mice | Auto-detected via `0x180F` / `0x2A19` |
+| **Bluetooth LE (BLE GATT)** | ~95% of modern BLE keyboards & mice | Auto-detected via `0x180F` / `0x2A19` + `DeviceContainer_Category` (e.g. RK R75 Pro BLE) |
 | **Bluetooth Classic / Windows PnP** | Fallback for legacy & system-tracked BT | Read-only `DEVPKEY_Bluetooth_Battery` |
-| **Logitech 2.4G (HID++ 2.0)** | Unifying / Logi Bolt / Lightspeed | Built-in `LogitechHidppProvider` |
+| **Logitech 2.4G (HID++ 2.0)** | Unifying / Logi Bolt / Lightspeed | Built-in `LogitechHidppProvider` (e.g. G502 X LIGHTSPEED) |
 | **Ticktype / NuPhy 2.4G (`0x19F5`)** | `EVO75s` (verified) & NuPhyIO 2.4G family | Built-in `devices.json` |
 | **YJX / K-snake 2.4G (`0xA8A5`)** | `K-snake X9` (verified) & YJX mouse family | Built-in `devices.json` |
 
-### Contributing a New 2.4G Device
+---
 
-Use the built-in CLI diagnostics (no GUI launched):
+## Device Not Detected? Adapt It with an AI Agent & Open a PR!
+
+Community contributions for new keyboards and mice are **warmly welcomed**! Even if you don't write C#, you can let an AI coding agent (such as **Antigravity, Claude Code, Cursor, or Windsurf**) diagnose your hardware, add compatibility, and prepare a PR in minutes.
+
+### Step 1: Clone the Repo Locally
 
 ```powershell
-# List vendor-defined HID interfaces (UsagePage >= 0xFF00 only)
-.\WirelessBatteryWidget.exe --scan-hid
-
-# Run a one-shot battery probe across all providers and print JSON
-.\WirelessBatteryWidget.exe --probe
+git clone https://github.com/Tianjiao-Shi/wireless-battery-widget-win11.git
+cd wireless-battery-widget-win11
 ```
 
-Test your rule by placing a `devices.json` next to `WirelessBatteryWidget.exe` (or in `%LocalAppData%\WirelessBatteryWidget\devices.json`), then open a PR against `WirelessBatteryWidget/devices.json`!
+Open this folder in your AI Agent / IDE. (The repo ships with `AGENTS.md` and `Docs/ROUTER.md`, so the agent automatically knows the architecture and safety rules.)
+
+### Step 2: Copy-Paste This Prompt to Your AI Agent
+
+> My wireless keyboard/mouse (`<your model name>`, connected via `<2.4G / Bluetooth>`) is not showing its battery in `WirelessBatteryWidget.exe`.
+> Please read `AGENTS.md` and `Docs/ROUTER.md` first, then run `--probe` and `--scan-hid` to diagnose my device, add compatibility if the hardware exposes a read-only battery interface, rebuild `WirelessBatteryWidget.exe`, and verify with real hardware output.
+
+### Step 3: Key Troubleshooting Points for AI Agents
+
+1. **Always start with built-in CLI diagnostics (no GUI launched)**:
+   ```powershell
+   # Run a one-shot battery probe across all providers (prints JSON)
+   .\WirelessBatteryWidget.exe --probe
+
+   # List vendor-defined HID interfaces (UsagePage >= 0xFF00 only)
+   .\WirelessBatteryWidget.exe --scan-hid
+   ```
+2. **If your device is on Bluetooth (BLE / Classic)**:
+   - Confirm Windows Settings shows the device as **Connected** (not merely paired/offline).
+   - Check `DEVPKEY_DeviceContainer_Category` (`Input.Keyboard` / `Input.Mouse`), `DEVPKEY_Bluetooth_ClassOfDevice`, and the keyword fallback list in `BleGattProvider.cs` & `WindowsBluetoothBatteryProvider.cs`.
+3. **If your device is on a 2.4G USB receiver**:
+   - Inspect only vendor HID channels (`UsagePage >= 0xFF00`) from `--scan-hid`.
+   - **Prefer declarative rules**: add a hardware-verified entry to `WirelessBatteryWidget/devices.json` (you can test locally first by placing a `devices.json` next to `WirelessBatteryWidget.exe` or in `%LocalAppData%\WirelessBatteryWidget\devices.json`). Only add a new `IDeviceBatteryProvider` if the protocol requires multi-packet framing or dynamic checksums.
+   - **Know when stock 2.4G firmware doesn't report battery**: some tri-mode QMK/VIA 2.4G receivers (e.g. RK R75 Pro `342D:E487` on `0xFF60:0x0061`) run stock VIA protocol for keymapping/RGB only and reply `0xFF` (`id_unhandled`) to battery queries. In that case, switch the keyboard to **Bluetooth (BLE)** mode rather than adding a broken rule.
+4. **Non-negotiable safety rules**:
+   - **Never** open standard keyboard/mouse input HID interfaces (`UsagePage < 0xFF00`) or register input hooks.
+   - **Never** fabricate battery levels or commit unverified rules — every PR must be verified on real hardware with `--probe`.
+
+### Step 4: Verify & Submit a PR
+
+1. Confirm `.\WirelessBatteryWidget.exe --probe` returns your device's real battery percentage.
+2. Rebuild the single-file `.exe` (see below) and confirm the taskbar widget launches cleanly.
+3. Fork this repo on GitHub, commit your changes (e.g. `devices.json` or provider fix — note that `WirelessBatteryWidget.exe` is gitignored), push to your fork, and open a **Pull Request** including:
+   - Device model & connection mode (`2.4G` or `BLE`)
+   - Your `--probe` JSON output (hardware verification)
 
 ---
 
 ## Build from Source
 
-Requires Windows 10/11 and [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0):
+Requires Windows 10/11 and [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (compatible with .NET 8/9/10 SDK):
 
 ```powershell
 # Debug build
 dotnet build .\WirelessBatteryWidget\WirelessBatteryWidget.csproj -c Debug
 
 # Publish single-file Release executable (~255 KB)
-dotnet publish .\WirelessBatteryWidget\WirelessBatteryWidget.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o .\WirelessBatteryWidget\bin\publish
+dotnet publish .\WirelessBatteryWidget\WirelessBatteryWidget.csproj -c Release -r win-x64 --no-self-contained -p:SelfContained=false -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o .\WirelessBatteryWidget\bin\publish
+Copy-Item .\WirelessBatteryWidget\bin\publish\WirelessBatteryWidget.exe .\WirelessBatteryWidget.exe -Force
 ```
 
 ---

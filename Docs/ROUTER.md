@@ -31,7 +31,7 @@ python Docs/doc_lint.py
 & 'C:\Program Files\dotnet\dotnet.exe' build .\WirelessBatteryWidget\WirelessBatteryWidget.csproj -c Debug
 
 # 单文件 Release 发布并更新根目录可执行文件
-& 'C:\Program Files\dotnet\dotnet.exe' publish .\WirelessBatteryWidget\WirelessBatteryWidget.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o .\WirelessBatteryWidget\bin\publish
+& 'C:\Program Files\dotnet\dotnet.exe' publish .\WirelessBatteryWidget\WirelessBatteryWidget.csproj -c Release -r win-x64 --no-self-contained -p:SelfContained=false -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o .\WirelessBatteryWidget\bin\publish
 Copy-Item .\WirelessBatteryWidget\bin\publish\WirelessBatteryWidget.exe .\WirelessBatteryWidget.exe -Force
 
 # 一次性 CLI 硬件诊断（不启动 GUI，输出 JSON）

@@ -58,38 +58,76 @@
 
 | 连接方式 | 覆盖范围 | 说明 |
 |---|---|---|
-| **蓝牙 LE (BLE GATT)** | 市面绝大部分现代蓝牙键鼠 | 自动读取标准 `0x180F` / `0x2A19` |
+| **蓝牙 LE (BLE GATT)** | 市面绝大部分现代蓝牙键鼠 | 自动读取标准 `0x180F` / `0x2A19` + `DeviceContainer_Category`（如 RK R75 Pro 蓝牙模式） |
 | **经典蓝牙 / Windows PnP** | 老式蓝牙及系统已追踪设备兜底 | 只读 `DEVPKEY_Bluetooth_Battery` |
-| **Logitech 罗技 2.4G (HID++ 2.0)** | Unifying / Logi Bolt / Lightspeed | 内置 `LogitechHidppProvider` |
+| **Logitech 罗技 2.4G (HID++ 2.0)** | Unifying / Logi Bolt / Lightspeed | 内置 `LogitechHidppProvider`（如 G502 X LIGHTSPEED） |
 | **Ticktype / NuPhy 2.4G (`0x19F5`)** | `EVO75s`（实机验证）及 NuPhyIO 2.4G 家族 | 内置 `devices.json` |
 | **YJX / K-snake 2.4G (`0xA8A5`)** | `K-snake X9`（实机验证）及 YJX 鼠标家族 | 内置 `devices.json` |
 
-### 贡献新的 2.4G 设备
+---
 
-内置命令行诊断工具（不启动图形界面，纯输出 JSON）：
+## 识别不到你的设备？欢迎用 AI Agent 一起适配并提 PR！
+
+市面上的无线键鼠和 2.4G 私有协议非常多，**非常欢迎每一位用户把你自己的设备适配提交回来**！即使你不熟悉 C#，也可以直接借助 AI Agent（如 **Antigravity、Claude Code、Cursor、Windsurf** 等）几分钟内完成排查、适配和 PR。
+
+### 第一步：克隆本项目并用 AI Agent 打开
 
 ```powershell
-# 枚举本机厂商私有 HID 通道（仅 UsagePage >= 0xFF00）
-.\WirelessBatteryWidget.exe --scan-hid
-
-# 一次性硬件电量探测（输出全部提供器读数与诊断信息）
-.\WirelessBatteryWidget.exe --probe
+git clone https://github.com/Tianjiao-Shi/wireless-battery-widget-win11.git
+cd wireless-battery-widget-win11
 ```
 
-在 `.exe` 同目录或 `%LocalAppData%\WirelessBatteryWidget\devices.json` 编写规则测试通过后，欢迎提 PR 到 `WirelessBatteryWidget/devices.json`！
+用你的 AI Agent 工具打开这个文件夹即可。（仓库已内置 `AGENTS.md` 与 `Docs/ROUTER.md`，AI Agent 会自动理解项目架构和安全红线。）
+
+### 第二步：直接把下面这段话发给 AI Agent
+
+> 我运行 `WirelessBatteryWidget.exe` 时识别不到我的无线键鼠电量（型号：`<填你的设备型号>`，当前连接方式：`<2.4G 接收器 / 蓝牙>`）。
+> 请先阅读 `AGENTS.md` 和 `Docs/ROUTER.md`，然后帮我运行 `--probe` 和 `--scan-hid` 排查设备兼容性；如果硬件支持只读电量查询，请帮我补充到兼容库并重新打包根目录的 `WirelessBatteryWidget.exe` 完成实机验证。
+
+### 第三步：AI Agent 排查与适配要点（小白 & Agent 必读）
+
+1. **先跑内置命令行诊断（不弹窗口，纯输出 JSON）**：
+   ```powershell
+   # 一次性硬件电量探测（查看当前各提供器的读数与诊断）
+   .\WirelessBatteryWidget.exe --probe
+
+   # 枚举本机厂商私有 HID 通道（仅 UsagePage >= 0xFF00）
+   .\WirelessBatteryWidget.exe --scan-hid
+   ```
+2. **如果设备是蓝牙（BLE / 经典蓝牙）连接**：
+   - 先确认在 Windows「蓝牙和其他设备」中该设备处于**已连接**状态（仅配对但离线不会显示电量）。
+   - 检查该设备是否上报了 `DEVPKEY_DeviceContainer_Category`（`Input.Keyboard` / `Input.Mouse`）、`ClassOfDevice`，或是否需要在 `BleGattProvider.cs` / `WindowsBluetoothBatteryProvider.cs` 中补充设备型号关键词。
+3. **如果设备是 2.4G 接收器连接**：
+   - 仅关注 `--scan-hid` 枚举出的厂商自定义通道（`UsagePage >= 0xFF00`）。
+   - **优先走声明式规则**：确认只读查询报文与响应偏移后，直接添加到 `WirelessBatteryWidget/devices.json`（调试时也可以先在 `.exe` 同目录或 `%LocalAppData%\WirelessBatteryWidget\devices.json` 放外置文件测试）。仅当协议需要多包握手或动态校验和时，才新增 `IDeviceBatteryProvider`。
+   - **注意原厂 2.4G 固件限制**：部分三模 QMK/VIA 键盘的 2.4G 接收器（如 RK R75 Pro 的 `342D:E487` / `0xFF60:0x0061`）仅透传标准 VIA 改键协议，对所有电量查询指令都回复 `0xFF`（未实现）。遇到此类设备说明原厂 2.4G 固件本身不输出电量，建议直接切换至**蓝牙（BLE）模式**读取，不要强行写入无效规则。
+4. **不可逾越的底线**：
+   - **严禁**打开标准键鼠输入通道（`UsagePage < 0xFF00`）或注册全局钩子。
+   - **严禁**伪造电量或提交未经真机验证的猜测规则——每条新增适配都必须通过 `--probe` 实机读到真实电量。
+
+### 第四步：验证并提交 PR
+
+1. 运行 `.\WirelessBatteryWidget.exe --probe`，确认输出了你设备的真实电量。
+2. 重新发布单文件 `.exe`（见下方构建命令）并双击启动，确认任务栏正常显示。
+3. 在 GitHub 上 **Fork** 本仓库，将你修改的源码 / `devices.json` 推送到你的 Fork（根目录的 `WirelessBatteryWidget.exe` 已在 `.gitignore` 中，无需提交），然后点击 **New Pull Request** 提交 PR，在描述中附上：
+   - 设备型号与连接方式（`2.4G` 或 `蓝牙`）
+   - 实机 `--probe` 返回的 JSON 结果
+
+只要通过实机验证，非常欢迎提交，让更多同款设备的用户开箱即用！
 
 ---
 
 ## 从源码构建
 
-需要 Windows 10/11 与 [.NET 8 SDK](https://dotnet.microsoft.com/zh-cn/download/dotnet/8.0)：
+需要 Windows 10/11 与 [.NET 8 SDK](https://dotnet.microsoft.com/zh-cn/download/dotnet/8.0)（兼容 .NET 8/9/10 SDK）：
 
 ```powershell
 # Debug 构建
 dotnet build .\WirelessBatteryWidget\WirelessBatteryWidget.csproj -c Debug
 
-# 发布单文件 Release 可执行文件（约 255 KB）
-dotnet publish .\WirelessBatteryWidget\WirelessBatteryWidget.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o .\WirelessBatteryWidget\bin\publish
+# 发布单文件 Release 可执行文件（约 255 KB）并更新根目录产物
+dotnet publish .\WirelessBatteryWidget\WirelessBatteryWidget.csproj -c Release -r win-x64 --no-self-contained -p:SelfContained=false -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o .\WirelessBatteryWidget\bin\publish
+Copy-Item .\WirelessBatteryWidget\bin\publish\WirelessBatteryWidget.exe .\WirelessBatteryWidget.exe -Force
 ```
 
 ---

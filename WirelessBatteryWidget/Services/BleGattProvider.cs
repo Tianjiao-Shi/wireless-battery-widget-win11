@@ -21,7 +21,9 @@ public sealed class BleGattProvider : IDeviceBatteryProvider
     [
         "keyboard", "kbd", "keychron", "nuphy", "hhkb", "filco", "leopold",
         "varmilo", "akko", "monsgeek", "wooting", "evo75", "kb1", "k380",
-        "mx keys", "mx mechanical", "magic keyboard", "anne pro", "rk61", "rk84", "nj80", "键盘"
+        "mx keys", "mx mechanical", "magic keyboard", "anne pro",
+        "royal kludge", "r75", "rk61", "rk75", "rk84", "rk87", "rk96", "rk98", "rk100",
+        "nj80", "键盘"
     ];
 
     private static readonly string[] MouseKeywords =
@@ -208,23 +210,29 @@ public sealed class BleGattProvider : IDeviceBatteryProvider
         deviceName = string.Empty;
         kind = null;
 
-        // Walk up 1–2 parent levels to reach the BTHLE device node that carries FriendlyName / IsConnected / CoD.
+        // Walk up to the owning BTHLE device node (stop once we hit a node with IsConnected
+        // so we never climb past an offline device into "Microsoft 蓝牙 LE 枚举器").
         var current = serviceDevInst;
         for (var depth = 0; depth < 3; depth++)
         {
             if (CM_Get_Parent(out var parent, current, 0) != CR_SUCCESS) break;
             current = parent;
 
-            if (TryGetBoolProperty(current, DEVPKEY_Device_IsConnected, out var conn))
+            var hasConnProp = TryGetBoolProperty(current, DEVPKEY_Device_IsConnected, out var conn);
+            if (hasConnProp)
             {
                 isConnected = conn;
+                if (!isConnected) return false;
             }
 
-            var name = TryGetStringProperty(current, DEVPKEY_Device_FriendlyName)
-                       ?? TryGetStringProperty(current, DEVPKEY_Device_DeviceDesc);
-            if (!string.IsNullOrWhiteSpace(name) && !name.Contains("Battery Service", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(deviceName))
             {
-                deviceName = name.Trim();
+                var name = TryGetStringProperty(current, DEVPKEY_Device_FriendlyName)
+                           ?? TryGetStringProperty(current, DEVPKEY_Device_DeviceDesc);
+                if (!string.IsNullOrWhiteSpace(name) && !name.Contains("Battery Service", StringComparison.OrdinalIgnoreCase))
+                {
+                    deviceName = name.Trim();
+                }
             }
 
             if (kind is null && TryGetUInt32Property(current, DEVPKEY_Bluetooth_ClassOfDevice, out var cod) && cod != 0)
@@ -243,7 +251,21 @@ public sealed class BleGattProvider : IDeviceBatteryProvider
                 }
             }
 
-            if (isConnected && !string.IsNullOrWhiteSpace(deviceName) && kind is not null) break;
+            if (kind is null && TryGetStringListProperty(current, DEVPKEY_DeviceContainer_Category, out var categories))
+            {
+                var hasKb = categories.Any(c => c.Equals("Input.Keyboard", StringComparison.OrdinalIgnoreCase));
+                var hasMs = categories.Any(c => c.Equals("Input.Mouse", StringComparison.OrdinalIgnoreCase));
+                var isExcluded = categories.Any(c =>
+                    c.StartsWith("Input.Gaming", StringComparison.OrdinalIgnoreCase) ||
+                    c.StartsWith("Audio", StringComparison.OrdinalIgnoreCase) ||
+                    c.StartsWith("Wearable", StringComparison.OrdinalIgnoreCase));
+                if (isExcluded) return false;
+                if (hasKb && !hasMs) kind = DeviceKind.Keyboard;
+                else if (hasMs && !hasKb) kind = DeviceKind.Mouse;
+            }
+
+            // Once we've reached the owning BLE device node (has IsConnected), do not climb into the BT enumerator.
+            if (hasConnProp) break;
         }
 
         if (kind is null && !string.IsNullOrWhiteSpace(deviceName))
@@ -293,6 +315,19 @@ public sealed class BleGattProvider : IDeviceBatteryProvider
         return propType == DEVPROP_TYPE_STRING ? Encoding.Unicode.GetString(buf).TrimEnd('\0') : null;
     }
 
+    private static bool TryGetStringListProperty(uint devInst, DEVPROPKEY key, out string[] values)
+    {
+        values = [];
+        uint size = 0;
+        if (CM_Get_DevNode_Property(devInst, ref key, out _, null, ref size, 0) != CR_BUFFER_SMALL || size == 0) return false;
+        var buf = new byte[size];
+        if (CM_Get_DevNode_Property(devInst, ref key, out var propType, buf, ref size, 0) != CR_SUCCESS) return false;
+        if (propType != DEVPROP_TYPE_STRING_LIST && propType != DEVPROP_TYPE_STRING) return false;
+        var raw = Encoding.Unicode.GetString(buf);
+        values = raw.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        return values.Length > 0;
+    }
+
     #region Win32 BluetoothGATT + SetupAPI + CfgMgr32 Interop
 
     private const uint DIGCF_PRESENT = 0x00000002;
@@ -307,6 +342,7 @@ public sealed class BleGattProvider : IDeviceBatteryProvider
     private const uint DEVPROP_TYPE_UINT32 = 0x00000007;
     private const uint DEVPROP_TYPE_BOOLEAN = 0x00000011;
     private const uint DEVPROP_TYPE_STRING = 0x00000012;
+    private const uint DEVPROP_TYPE_STRING_LIST = 0x00002012;
 
     private static readonly DEVPROPKEY DEVPKEY_Device_DeviceDesc =
         new(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 2);
@@ -319,6 +355,9 @@ public sealed class BleGattProvider : IDeviceBatteryProvider
 
     private static readonly DEVPROPKEY DEVPKEY_Bluetooth_ClassOfDevice =
         new(new Guid("2BD67D8B-8BEB-48D5-87E0-6CDA3428040A"), 10);
+
+    private static readonly DEVPROPKEY DEVPKEY_DeviceContainer_Category =
+        new(new Guid("78C34FC8-104A-4ACA-9EA4-524D52996E57"), 90);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct DEVPROPKEY(Guid fmtid, uint pid)

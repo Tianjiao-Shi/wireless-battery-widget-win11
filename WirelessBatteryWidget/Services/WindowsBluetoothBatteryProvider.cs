@@ -16,7 +16,9 @@ public sealed class WindowsBluetoothBatteryProvider : IDeviceBatteryProvider
     [
         "keyboard", "kbd", "keychron", "nuphy", "hhkb", "filco", "leopold",
         "varmilo", "akko", "monsgeek", "wooting", "evo75", "kb1", "k380",
-        "mx keys", "mx mechanical", "magic keyboard", "anne pro", "rk61", "rk84", "nj80", "键盘"
+        "mx keys", "mx mechanical", "magic keyboard", "anne pro",
+        "royal kludge", "r75", "rk61", "rk75", "rk84", "rk87", "rk96", "rk98", "rk100",
+        "nj80", "键盘"
     ];
 
     private static readonly string[] MouseKeywords =
@@ -112,7 +114,21 @@ public sealed class WindowsBluetoothBatteryProvider : IDeviceBatteryProvider
             }
         }
 
-        // 2. Name heuristic (excluding audio/wearable/controller devices)
+        // 2. Windows DeviceContainer Category (reliable for modern BLE HID peripherals without Classic CoD)
+        if (TryGetStringListProperty(devInst, DEVPKEY_DeviceContainer_Category, out var categories))
+        {
+            var hasKeyboard = categories.Any(c => c.Equals("Input.Keyboard", StringComparison.OrdinalIgnoreCase));
+            var hasMouse = categories.Any(c => c.Equals("Input.Mouse", StringComparison.OrdinalIgnoreCase));
+            var isExcluded = categories.Any(c =>
+                c.StartsWith("Input.Gaming", StringComparison.OrdinalIgnoreCase) ||
+                c.StartsWith("Audio", StringComparison.OrdinalIgnoreCase) ||
+                c.StartsWith("Wearable", StringComparison.OrdinalIgnoreCase));
+            if (isExcluded) return null;
+            if (hasKeyboard && !hasMouse) return DeviceKind.Keyboard;
+            if (hasMouse && !hasKeyboard) return DeviceKind.Mouse;
+        }
+
+        // 3. Name heuristic (excluding audio/wearable/controller devices)
         var lower = name.ToLowerInvariant();
         if (NonPeripheralKeywords.Any(k => lower.Contains(k, StringComparison.Ordinal)))
         {
@@ -208,6 +224,24 @@ public sealed class WindowsBluetoothBatteryProvider : IDeviceBatteryProvider
         return Encoding.Unicode.GetString(buf).TrimEnd('\0');
     }
 
+    private static bool TryGetStringListProperty(uint devInst, DEVPROPKEY key, out string[] values)
+    {
+        values = [];
+        uint size = 0;
+        var cr = CM_Get_DevNode_Property(devInst, ref key, out _, null, ref size, 0);
+        if (cr != CR_BUFFER_SMALL || size == 0) return false;
+
+        var buf = new byte[size];
+        if (CM_Get_DevNode_Property(devInst, ref key, out var propType, buf, ref size, 0) != CR_SUCCESS)
+        {
+            return false;
+        }
+        if (propType != DEVPROP_TYPE_STRING_LIST && propType != DEVPROP_TYPE_STRING) return false;
+        var raw = Encoding.Unicode.GetString(buf);
+        values = raw.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        return values.Length > 0;
+    }
+
     #region CfgMgr32 Interop
 
     private const uint CR_SUCCESS = 0x00000000;
@@ -220,6 +254,7 @@ public sealed class WindowsBluetoothBatteryProvider : IDeviceBatteryProvider
     private const uint DEVPROP_TYPE_UINT32 = 0x00000007;
     private const uint DEVPROP_TYPE_BOOLEAN = 0x00000011;
     private const uint DEVPROP_TYPE_STRING = 0x00000012;
+    private const uint DEVPROP_TYPE_STRING_LIST = 0x00002012;
 
     private static readonly DEVPROPKEY DEVPKEY_Device_DeviceDesc =
         new(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 2);
@@ -235,6 +270,9 @@ public sealed class WindowsBluetoothBatteryProvider : IDeviceBatteryProvider
 
     private static readonly DEVPROPKEY DEVPKEY_Bluetooth_ClassOfDevice =
         new(new Guid("2BD67D8B-8BEB-48D5-87E0-6CDA3428040A"), 10);
+
+    private static readonly DEVPROPKEY DEVPKEY_DeviceContainer_Category =
+        new(new Guid("78C34FC8-104A-4ACA-9EA4-524D52996E57"), 90);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct DEVPROPKEY
